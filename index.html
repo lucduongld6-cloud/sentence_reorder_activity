@@ -400,10 +400,17 @@
       </div>
 
       <!-- Share Link Box -->
-      <div class="flex items-center gap-2 bg-[#111625] border border-slate-700 rounded-xl p-2 mb-3 text-left">
+      <div class="flex items-center gap-2 bg-[#111625] border border-slate-700 rounded-xl p-2 mb-2 text-left">
         <input id="student-share-link" type="text" readonly class="w-full bg-transparent text-xs text-slate-300 font-mono focus:outline-none px-2 select-all">
         <button id="btn-copy-share-link" class="bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold px-3 py-2 rounded-lg transition-all shrink-0">
           Copy Link
+        </button>
+      </div>
+
+      <!-- Optional Ultra-Short URL Button -->
+      <div class="flex items-center justify-center gap-2 mb-2">
+        <button id="btn-shorten-url" type="button" class="text-[11px] bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 px-3 py-1 rounded-lg font-bold transition">
+          ⚡ Rút gọn siêu ngắn (is.gd / TinyURL)
         </button>
       </div>
 
@@ -563,6 +570,7 @@
     const btnCloseShareModal = document.getElementById('btn-close-share-modal');
     const studentShareLinkInput = document.getElementById('student-share-link');
     const btnCopyShareLink = document.getElementById('btn-copy-share-link');
+    const btnShortenUrl = document.getElementById('btn-shorten-url');
     const copyStatusMsg = document.getElementById('copy-status-msg');
     const shareFallbackMsg = document.getElementById('share-fallback-msg');
     const qrcodeContainer = document.getElementById('qrcode-container');
@@ -620,35 +628,23 @@
 
     /* ====================================================================
        TOKENIZER / PARSER
-       Fixed Chinese parsing logic:
-       An underscore '_' binds the character immediately preceding it
-       with the character immediately following it.
-       Example: '他七_点起_床_，八_点出_门。'
-       Output: ['他', '七点', '起床，', '八点', '出门', '。']
        ==================================================================== */
     function parseSentenceIntoTokens(sentence) {
       const tokens = [];
       const trimmed = sentence.trim();
 
-      // Check if text has Chinese/CJK characters or fullwidth punctuation
       const hasChinese = /[\u4e00-\u9fa5\u3000-\u303f\uff01-\uff60]/.test(trimmed);
 
       if (hasChinese) {
-        // Extract bracketed groups first: [word group]
         const placeholders = [];
         let cleanStr = trimmed.replace(/\[(.*?)\]/g, (match, content) => {
           placeholders.push(content);
           return `\uE000${placeholders.length - 1}\uE001`;
         });
 
-        // Split by whitespace if any, then parse character sequences
         const sections = cleanStr.split(/\s+/).filter(Boolean);
 
         for (const sec of sections) {
-          // Token array from scanning 'sec'
-          // We can parse connected clusters:
-          // A cluster is either a placeholder \uE000x\uE001 or a character,
-          // joined with another cluster if separated by '_'
           const rawItems = [];
           let idx = 0;
           while (idx < sec.length) {
@@ -670,20 +666,14 @@
             idx++;
           }
 
-          // Now merge items that have 'sep' between them:
-          // [item(他), item(七), sep, item(点), item(起), sep, item(床), sep, item(，), item(八), sep, item(点), item(出), sep, item(门), item(。)]
           let currentBubble = '';
           for (let k = 0; k < rawItems.length; k++) {
             const cur = rawItems[k];
             if (cur.type === 'item') {
               currentBubble += cur.text;
-              // Look ahead: is the next token a 'sep' (underscore)?
-              // If so, the underscore links this item with the following item!
               if (k + 1 < rawItems.length && rawItems[k + 1].type === 'sep') {
-                // Keep accumulating into currentBubble
-                k++; // consume the sep
+                k++;
               } else {
-                // Not followed by underscore -> complete this bubble
                 if (currentBubble.length > 0) {
                   tokens.push({ raw: currentBubble, display: currentBubble });
                   currentBubble = '';
@@ -699,7 +689,6 @@
         return tokens;
       }
 
-      // Default parser for alphabetic languages (English, Vietnamese, etc.)
       const bracketRegex = /\[(.*?)\]|([^\s\[\]]+)/g;
       let match;
 
@@ -737,14 +726,11 @@
       const current = questions[currentIndex];
       isCurrentQuestionAnsweredCorrectly = false;
 
-      // Update Header counts
       currentQIndexEl.textContent = currentIndex + 1;
       totalQCountEl.textContent = questions.length;
 
-      // Update Meaning
       viMeaningText.textContent = current.meaning || "(Chưa có nghĩa tiếng Việt)";
 
-      // Reset Target and buttons
       targetBox.innerHTML = '';
       targetBox.appendChild(targetEmptyPrompt);
       targetEmptyPrompt.style.display = 'block';
@@ -753,11 +739,9 @@
       btnNext.classList.add('opacity-50', 'cursor-not-allowed');
       hideFeedback();
 
-      // Prepare Scrambled Words
       const originalTokens = parseSentenceIntoTokens(current.sentence);
       let shuffledTokens = shuffleArray(originalTokens);
 
-      // Avoid edge case where shuffle is identical to original sentence
       if (shuffledTokens.length > 1 && shuffledTokens.every((tok, i) => tok.display === originalTokens[i].display)) {
         shuffledTokens.reverse();
       }
@@ -771,7 +755,6 @@
         poolBox.appendChild(card);
       });
 
-      // Reset & Start Timer
       resetTimer();
     }
 
@@ -785,7 +768,6 @@
       card.style.color = color.text;
       card.dataset.word = text;
 
-      // Check if word contains Chinese characters
       const isChinese = /[\u4e00-\u9fa5]/.test(text);
       if (isChinese) {
         let pinyinText = '';
@@ -814,7 +796,6 @@
 
       applyCardFontSize(card, scalePercent);
 
-      // Tap / Click to move directly between pool and target box
       card.addEventListener('click', (e) => {
         if (card.dataset.dragging === 'true') return;
         playToneSound('tap');
@@ -842,7 +823,6 @@
       cards.forEach(card => applyCardFontSize(card, scalePercent));
     }
 
-    /* Pinyin Toggle Handler */
     btnTogglePinyin.addEventListener('click', () => {
       showPinyin = !showPinyin;
       if (showPinyin) {
@@ -1066,26 +1046,25 @@
     });
 
     /* ====================================================================
-       STUDENT SHARING (QR CODE & LINK GENERATION) - LZ-STRING COMPRESSED
+       STUDENT SHARING (ULTRA-COMPACT LINK & QR CODE)
+       Uses delimiter-packed string format (timer\x1es1\x1fm1\x1es2\x1fm2...)
+       instead of verbose JSON syntax, then LZ-String compresses it directly
+       into the URL hash (#...) with zero query param overhead!
        ==================================================================== */
     function encodePayload(obj) {
       try {
-        // Store compact array format [timer, [[sentence, meaning], ...]] to save maximum space
-        const compactData = [
-          obj.timer || 60,
-          obj.questions.map(q => [q.sentence, q.meaning || ""])
-        ];
-        const jsonStr = JSON.stringify(compactData);
+        const timer = obj.timer || 60;
+        const rows = obj.questions.map(q => q.meaning ? `${q.sentence}\x1f${q.meaning}` : q.sentence);
+        const packed = `${timer}\x1e${rows.join('\x1e')}`;
 
         if (typeof LZString !== 'undefined') {
-          return 'lz_' + LZString.compressToEncodedURIComponent(jsonStr);
+          return LZString.compressToEncodedURIComponent(packed);
         }
 
-        // Fallback UTF-8 Base64 URL-safe
-        const utf8Bytes = encodeURIComponent(jsonStr).replace(/%([0-9A-F]{2})/g, function (match, p1) {
-          return String.fromCharCode('0x' + p1);
-        });
-        return 'b64_' + btoa(utf8Bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        const utf8Bytes = encodeURIComponent(packed).replace(/%([0-9A-F]{2})/g, (_, p1) =>
+          String.fromCharCode('0x' + p1)
+        );
+        return 'b_' + btoa(utf8Bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       } catch (e) {
         console.error("Payload encoding error", e);
         return '';
@@ -1095,30 +1074,46 @@
     function decodePayload(encoded) {
       if (!encoded) return null;
       try {
-        let jsonStr = '';
+        let raw = '';
 
+        // 1. Backward compatibility for old prefixes (lz_, b64_, or legacy URI-encoded base64)
         if (encoded.startsWith('lz_') && typeof LZString !== 'undefined') {
-          jsonStr = LZString.decompressFromEncodedURIComponent(encoded.slice(3));
+          raw = LZString.decompressFromEncodedURIComponent(encoded.slice(3));
         } else if (encoded.startsWith('b64_')) {
           let b64 = encoded.slice(4).replace(/-/g, '+').replace(/_/g, '/');
           while (b64.length % 4) b64 += '=';
           const binaryStr = atob(b64);
-          jsonStr = decodeURIComponent(Array.prototype.map.call(binaryStr, function (c) {
-            return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-          }).join(''));
-        } else {
-          // Legacy support
-          const decodedUri = decodeURIComponent(encoded);
-          const binaryStr = atob(decodedUri);
-          jsonStr = decodeURIComponent(Array.prototype.map.call(binaryStr, function (c) {
-            return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-          }).join(''));
+          raw = decodeURIComponent(Array.prototype.map.call(binaryStr, c =>
+            '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
+          ).join(''));
+        } else if (encoded.startsWith('b_')) {
+          let b64 = encoded.slice(2).replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const binaryStr = atob(b64);
+          raw = decodeURIComponent(Array.prototype.map.call(binaryStr, c =>
+            '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
+          ).join(''));
+        } else if (typeof LZString !== 'undefined') {
+          raw = LZString.decompressFromEncodedURIComponent(encoded);
         }
 
-        if (!jsonStr) return null;
-        const parsed = JSON.parse(jsonStr);
+        if (!raw) return null;
 
-        // Handle compact array format [timer, [[sentence, meaning], ...]]
+        // 2. Check new ultra-compact delimiter format: timer\x1es1\x1fm1\x1es2\x1fm2...
+        if (raw.includes('\x1e')) {
+          const parts = raw.split('\x1e');
+          const timer = parseInt(parts[0], 10) || 60;
+          const qList = parts.slice(1).filter(Boolean).map(row => {
+            const [sentence, meaning = ""] = row.split('\x1f');
+            return { sentence, meaning };
+          });
+          if (qList.length > 0) {
+            return { mode: 'student', timer, questions: qList };
+          }
+        }
+
+        // 3. Fallback JSON format
+        const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && Array.isArray(parsed[1])) {
           return {
             mode: 'student',
@@ -1154,29 +1149,18 @@
         baseUrl = window.location.href.split('?')[0].split('#')[0];
       }
 
-      // Single clean query parameter keeps link ultra-short so QR code never overflows
-      return `${baseUrl}?s=1&d=${encoded}`;
+      // Ultra-short format: baseUrl#encoded (zero extra query keys like ?s=1&d=)
+      return `${baseUrl}#${encoded}`;
     }
 
-    function openShareModal() {
-      const shareUrl = generateStudentLink();
-      studentShareLinkInput.value = shareUrl;
-      copyStatusMsg.classList.add('hidden');
-      shareFallbackMsg.classList.add('hidden');
-
-      // 1. Unhide modal FIRST so DOM element has measurable layout dimensions
-      shareModal.classList.remove('hidden');
-
-      // 2. Clear previous QR content
+    function renderQRCode(url) {
       qrcodeContainer.innerHTML = '';
-
-      // 3. Render QR with QRCode.js using Low/Medium error correction for higher capacity
       setTimeout(() => {
         let qrSuccess = false;
         if (typeof QRCode !== 'undefined') {
           try {
             qrcodeInstance = new QRCode(qrcodeContainer, {
-              text: shareUrl,
+              text: url,
               width: 190,
               height: 190,
               colorDark: "#0f172a",
@@ -1185,16 +1169,14 @@
             });
             qrSuccess = true;
           } catch (err) {
-            console.warn("QRCode.js overflow or error, switching to fallback:", err);
             qrSuccess = false;
           }
         }
 
-        // Fallback: Use QuickChart QR API (supports long URLs cleanly without 414 error)
         if (!qrSuccess || qrcodeContainer.childElementCount === 0) {
           qrcodeContainer.innerHTML = '';
           const qrImg = document.createElement('img');
-          qrImg.src = `https://quickchart.io/qr?size=190&ecLevel=L&text=${encodeURIComponent(shareUrl)}`;
+          qrImg.src = `https://quickchart.io/qr?size=190&ecLevel=L&text=${encodeURIComponent(url)}`;
           qrImg.alt = "Student QR Code";
           qrImg.className = "w-[190px] h-[190px] rounded-lg shadow-sm";
           qrImg.onerror = () => {
@@ -1202,7 +1184,78 @@
           };
           qrcodeContainer.appendChild(qrImg);
         }
-      }, 60);
+      }, 50);
+    }
+
+    function openShareModal() {
+      const shareUrl = generateStudentLink();
+      studentShareLinkInput.value = shareUrl;
+      copyStatusMsg.classList.add('hidden');
+      shareFallbackMsg.classList.add('hidden');
+      if (btnShortenUrl) {
+        btnShortenUrl.disabled = false;
+        btnShortenUrl.textContent = '⚡ Rút gọn siêu ngắn (is.gd / TinyURL)';
+      }
+
+      shareModal.classList.remove('hidden');
+      renderQRCode(shareUrl);
+    }
+
+    // One-click external URL shortener (is.gd JSONP / TinyURL fallback)
+    if (btnShortenUrl) {
+      btnShortenUrl.addEventListener('click', async () => {
+        const longUrl = studentShareLinkInput.value;
+        if (!longUrl || !longUrl.startsWith('http')) {
+          shareFallbackMsg.textContent = "Chỉ rút gọn được khi trang web đang chạy trên tên miền trực tuyến (http/https).";
+          shareFallbackMsg.classList.remove('hidden');
+          return;
+        }
+
+        btnShortenUrl.disabled = true;
+        btnShortenUrl.textContent = '⏳ Đang rút gọn...';
+        shareFallbackMsg.classList.add('hidden');
+
+        try {
+          // Try TinyURL public API first (supports CORS natively)
+          const res = await fetch(`https://tinyurl.com/api-create.php?url=${encodeURIComponent(longUrl)}`);
+          if (res.ok) {
+            const shortLink = (await res.text()).trim();
+            if (shortLink.startsWith('http')) {
+              studentShareLinkInput.value = shortLink;
+              renderQRCode(shortLink);
+              btnShortenUrl.textContent = '✓ Đã rút gọn siêu ngắn!';
+              return;
+            }
+          }
+          throw new Error('TinyURL failed');
+        } catch (err) {
+          // Fallback to is.gd JSONP
+          const cbName = 'isgd_cb_' + Date.now();
+          window[cbName] = (data) => {
+            delete window[cbName];
+            if (data && data.shorturl) {
+              studentShareLinkInput.value = data.shorturl;
+              renderQRCode(data.shorturl);
+              btnShortenUrl.textContent = '✓ Đã rút gọn siêu ngắn!';
+            } else {
+              btnShortenUrl.disabled = false;
+              btnShortenUrl.textContent = '⚡ Rút gọn siêu ngắn (is.gd / TinyURL)';
+              shareFallbackMsg.textContent = "Không thể rút gọn tự động (link quá dài cho dịch vụ miễn phí). Hãy dùng link nén sẵn ở trên!";
+              shareFallbackMsg.classList.remove('hidden');
+            }
+          };
+          const script = document.createElement('script');
+          script.src = `https://is.gd/create.php?format=json&callback=${cbName}&url=${encodeURIComponent(longUrl)}`;
+          script.onerror = () => {
+            delete window[cbName];
+            btnShortenUrl.disabled = false;
+            btnShortenUrl.textContent = '⚡ Rút gọn siêu ngắn (is.gd / TinyURL)';
+            shareFallbackMsg.textContent = "Không thể kết nối dịch vụ rút gọn. Link hiện tại đã được nén tối đa!";
+            shareFallbackMsg.classList.remove('hidden');
+          };
+          document.body.appendChild(script);
+        }
+      });
     }
 
     function closeShareModal() {
@@ -1215,7 +1268,6 @@
       if (e.target === shareModal) closeShareModal();
     });
 
-    // Copy to clipboard with modern API + execCommand fallback
     btnCopyShareLink.addEventListener('click', async () => {
       const textToCopy = studentShareLinkInput.value;
       let copied = false;
@@ -1250,28 +1302,29 @@
       }
     });
 
-    // Check if opening URL has student payload in query search params OR hash
     function checkStudentModeFromURL() {
       let rawData = null;
       let forceStudentFlag = false;
 
       try {
-        const urlParams = new URLSearchParams(window.location.search);
-        if (urlParams.get('s') === '1' || urlParams.get('student') === '1') {
-          forceStudentFlag = true;
-        }
-        if (urlParams.has('d')) {
-          rawData = urlParams.get('d');
-        } else if (urlParams.has('data')) {
-          rawData = urlParams.get('data');
+        // 1. Check ultra-short direct hash first (#<compressed_payload>)
+        if (window.location.hash && window.location.hash.length > 1) {
+          const hashStr = window.location.hash.slice(1);
+          if (hashStr.startsWith('d=') || hashStr.startsWith('data=')) {
+            const hashParams = new URLSearchParams(hashStr);
+            rawData = hashParams.get('d') || hashParams.get('data');
+          } else {
+            rawData = hashStr;
+          }
         }
 
-        // Fallback check in Hash (#d=... or #data=...)
-        if (!rawData && window.location.hash) {
-          const hashStr = window.location.hash.replace(/^#/, '');
-          const hashParams = new URLSearchParams(hashStr);
-          if (hashParams.has('d')) rawData = hashParams.get('d');
-          else if (hashParams.has('data')) rawData = hashParams.get('data');
+        // 2. Fallback to legacy query parameters (?s=1&d=... or ?d=...)
+        if (!rawData && window.location.search) {
+          const urlParams = new URLSearchParams(window.location.search);
+          if (urlParams.get('s') === '1' || urlParams.get('student') === '1') {
+            forceStudentFlag = true;
+          }
+          rawData = urlParams.get('d') || urlParams.get('data');
         }
       } catch (err) {
         console.warn("URL parsing error:", err);
@@ -1286,7 +1339,6 @@
             timerSettingInput.value = data.timer;
           }
 
-          // Lock down UI for students: Hide teacher controls completely
           if (btnOpenLoadModal) btnOpenLoadModal.classList.add('hidden');
           if (btnShareRoom) btnShareRoom.classList.add('hidden');
           if (btnShuffleQuestions) btnShuffleQuestions.classList.add('hidden');
@@ -1299,7 +1351,6 @@
         }
       }
 
-      // Even if data was somehow truncated by a messenger app, honor ?s=1 so student never sees teacher tools
       if (forceStudentFlag) {
         isStudentMode = true;
         if (btnOpenLoadModal) btnOpenLoadModal.classList.add('hidden');
@@ -1386,7 +1437,6 @@
         animation: 180,
         ghostClass: 'sortable-ghost',
         draggable: '.word-card',
-        // Crucial for mobile/tablet: distinguish quick tap from press-and-drag
         delay: 140,
         delayOnTouchOnly: true,
         touchStartThreshold: 6,
